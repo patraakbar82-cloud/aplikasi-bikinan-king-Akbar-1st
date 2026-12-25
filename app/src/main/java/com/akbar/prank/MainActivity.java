@@ -20,6 +20,7 @@ import android.view.KeyEvent;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 public class MainActivity extends Activity {
     private MediaPlayer player;
     private int sisa;
+    private boolean isPlayingAudio = false;
 
     private AudioManager audioManager;
     private int originalVolume = -1;
@@ -100,12 +102,23 @@ public class MainActivity extends Activity {
                 player.setDataSource(audioFile().getAbsolutePath());
                 player.setVolume(1.0f, 1.0f);
                 sisa = 3;
-                player.setOnCompletionListener(mp -> { sisa--; if (sisa > 0) { mp.seekTo(0); mp.start(); } else { reset(title, ok, stop); } });
+                isPlayingAudio = true;
+                player.setOnCompletionListener(mp -> {
+                    sisa--;
+                    if (sisa > 0) {
+                        mp.seekTo(0);
+                        mp.start();
+                    } else {
+                        reset(title, ok, stop, true);
+                    }
+                });
                 player.prepare();
                 player.start();
-            } catch (Exception e) { reset(title, ok, stop); }
+            } catch (Exception e) {
+                reset(title, ok, stop, false);
+            }
         });
-        stop.setOnClickListener(v -> reset(title, ok, stop));
+        stop.setOnClickListener(v -> reset(title, ok, stop, false));
     }
 
     private void enableVolumeLock() {
@@ -157,9 +170,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override public void onBackPressed() {
+        if (isPlayingAudio) {
+            Toast.makeText(this, "Tunggu sampai selesai dulu!", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        super.onBackPressed();
+    }
+
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        int code = event.getKeyCode();
+        if (isPlayingAudio && code == KeyEvent.KEYCODE_BACK) {
+            return true;
+        }
         if (lockActive) {
-            int code = event.getKeyCode();
             if (code == KeyEvent.KEYCODE_VOLUME_DOWN
                     || code == KeyEvent.KEYCODE_VOLUME_UP
                     || code == KeyEvent.KEYCODE_VOLUME_MUTE) {
@@ -171,6 +195,9 @@ public class MainActivity extends Activity {
     }
 
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (isPlayingAudio && keyCode == KeyEvent.KEYCODE_BACK) {
+            return true;
+        }
         if (lockActive && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
                 || keyCode == KeyEvent.KEYCODE_VOLUME_UP
                 || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE)) {
@@ -207,14 +234,20 @@ public class MainActivity extends Activity {
         return f;
     }
 
-    private void reset(TextView title, Button ok, Button stop) {
+    private void reset(TextView title, Button ok, Button stop, boolean finished) {
+        isPlayingAudio = false;
         if (player != null) { player.stop(); player.release(); player = null; }
-        title.setText("gw males bikin website mending aplikasi ini");
+        if (finished) {
+            title.setText("cowok jelek kek gua cuma bisa ngoding \uD83D\uDE2D");
+        } else {
+            title.setText("gw males bikin website mending aplikasi ini");
+        }
         stop.setVisibility(Button.GONE);
         ok.setVisibility(Button.VISIBLE);
     }
 
     @Override protected void onDestroy() {
+        isPlayingAudio = false;
         disableVolumeLock();
         if (player != null) { player.release(); player = null; }
         super.onDestroy();
