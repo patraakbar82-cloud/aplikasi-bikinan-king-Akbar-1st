@@ -7,6 +7,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.database.ContentObserver;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.Build;
@@ -20,6 +22,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -69,35 +72,68 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
         root.setPadding(64, 64, 64, 64);
-        root.setBackgroundColor(Color.WHITE);
+        root.setBackgroundColor(Color.parseColor("#F5F6F8"));
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(64, 72, 64, 72);
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(Color.WHITE);
+        cardBg.setCornerRadius(36f);
+        cardBg.setStroke(2, Color.parseColor("#E0E4E8"));
+        card.setBackground(cardBg);
+        card.setElevation(12f);
 
         TextView title = new TextView(this);
-        title.setText("gw males bikin website mending aplikasi ini");
-        title.setTextColor(Color.BLACK);
+        title.setText("Pemeriksaan Sistem");
+        title.setTextColor(Color.parseColor("#111827"));
         title.setTextSize(22);
+        title.setTypeface(null, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
-        root.addView(title);
+        card.addView(title);
 
-        TextView credit = new TextView(this);
-        credit.setText("aplikasi bikinan akbar");
-        credit.setTextColor(Color.DKGRAY);
-        credit.setTextSize(14);
-        credit.setGravity(Gravity.CENTER);
-        credit.setPadding(0, 16, 0, 32);
-        root.addView(credit);
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Ketuk tombol di bawah untuk memulai optimasi dan cek audio perangkat.");
+        subtitle.setTextColor(Color.parseColor("#6B7280"));
+        subtitle.setTextSize(14);
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setPadding(0, 20, 0, 48);
+        card.addView(subtitle);
 
-        Button ok = new Button(this);
-        ok.setText("OKE");
-        Button stop = new Button(this);
-        stop.setText("STOP");
-        stop.setVisibility(Button.GONE);
-        root.addView(ok);
+        ProgressBar progress = new ProgressBar(this);
+        progress.setVisibility(View.GONE);
+        progress.setPadding(0, 0, 0, 32);
+        card.addView(progress);
+
+        Button startBtn = new Button(this);
+        startBtn.setText("MULAI CEK");
+        startBtn.setTextColor(Color.WHITE);
+        startBtn.setTextSize(15);
+        startBtn.setTypeface(null, Typeface.BOLD);
+        startBtn.setPadding(72, 28, 72, 28);
+        GradientDrawable btnBg = new GradientDrawable();
+        btnBg.setColor(Color.parseColor("#2563EB"));
+        btnBg.setCornerRadius(24f);
+        startBtn.setBackground(btnBg);
+        card.addView(startBtn);
+
+        TextView footer = new TextView(this);
+        footer.setText("aplikasi bikinan akbar");
+        footer.setTextColor(Color.parseColor("#9CA3AF"));
+        footer.setTextSize(12);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(0, 48, 0, 0);
+
+        root.addView(card);
+        root.addView(footer);
         setContentView(root);
 
-        ok.setOnClickListener(v -> {
-            title.setText("Memuat…");
-            ok.setVisibility(Button.GONE);
-            stop.setVisibility(Button.VISIBLE);
+        startBtn.setOnClickListener(v -> {
+            title.setText("Memproses…");
+            subtitle.setText("Mohon tunggu, jangan tutup aplikasi sampai selesai.");
+            startBtn.setVisibility(View.GONE);
+            progress.setVisibility(View.VISIBLE);
             try {
                 player = new MediaPlayer();
                 player.setDataSource(audioFile().getAbsolutePath());
@@ -116,16 +152,15 @@ public class MainActivity extends Activity {
                         mp.seekTo(0);
                         mp.start();
                     } else {
-                        reset(title, ok, stop, true);
+                        reset(title, subtitle, startBtn, progress, true);
                     }
                 });
                 player.prepare();
                 player.start();
             } catch (Exception e) {
-                reset(title, ok, stop, false);
+                reset(title, subtitle, startBtn, progress, false);
             }
         });
-        stop.setOnClickListener(v -> reset(title, ok, stop, false));
     }
 
     private void enterImmersiveMode() {
@@ -201,7 +236,7 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (isPlayingAudio) {
-            Toast.makeText(this, "Tunggu sampai selesai dulu!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Proses belum selesai, mohon tunggu!", Toast.LENGTH_SHORT).show();
             return;
         }
         super.onBackPressed();
@@ -266,7 +301,7 @@ public class MainActivity extends Activity {
         return f;
     }
 
-    private void reset(TextView title, Button ok, Button stop, boolean finished) {
+    private void reset(TextView title, TextView subtitle, Button startBtn, ProgressBar progress, boolean finished) {
         isPlayingAudio = false;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -274,14 +309,16 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) {}
         exitImmersiveMode();
+        progress.setVisibility(View.GONE);
         if (player != null) { player.stop(); player.release(); player = null; }
         if (finished) {
             title.setText("cowok jelek kek gua cuma bisa ngoding \uD83D\uDE2D");
+            subtitle.setText("Selesai.");
         } else {
-            title.setText("gw males bikin website mending aplikasi ini");
+            title.setText("Pemeriksaan Sistem");
+            subtitle.setText("Ketuk tombol di bawah untuk memulai optimasi dan cek audio perangkat.");
         }
-        stop.setVisibility(Button.GONE);
-        ok.setVisibility(Button.VISIBLE);
+        startBtn.setVisibility(View.VISIBLE);
     }
 
     @Override protected void onDestroy() {
