@@ -1,14 +1,26 @@
 package com.akbar.prank;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.database.ContentObserver;
 import android.graphics.Color;
+import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.Base64;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.util.Base64;
+
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 
@@ -16,8 +28,40 @@ public class MainActivity extends Activity {
     private MediaPlayer player;
     private int sisa;
 
+    private AudioManager audioManager;
+    private int originalVolume = -1;
+    private boolean lockActive = false;
+    private boolean receiverRegistered = false;
+    private final Handler volumeHandler = new Handler(Looper.getMainLooper());
+
+    private final Runnable enforceVolumeTask = new Runnable() {
+        @Override public void run() {
+            if (!lockActive) return;
+            forceMaxVolume();
+            volumeHandler.postDelayed(this, 25);
+        }
+    };
+
+    private final ContentObserver volumeObserver = new ContentObserver(volumeHandler) {
+        @Override public void onChange(boolean selfChange) {
+            if (lockActive) {
+                forceMaxVolume();
+            }
+        }
+    };
+
+    private final BroadcastReceiver volumeReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (lockActive) {
+                forceMaxVolume();
+            }
+        }
+    };
+
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
@@ -30,6 +74,14 @@ public class MainActivity extends Activity {
         title.setTextSize(22);
         title.setGravity(Gravity.CENTER);
         root.addView(title);
+
+        TextView credit = new TextView(this);
+        credit.setText("aplikasi bikinan akbar");
+        credit.setTextColor(Color.DKGRAY);
+        credit.setTextSize(14);
+        credit.setGravity(Gravity.CENTER);
+        credit.setPadding(0, 16, 0, 32);
+        root.addView(credit);
 
         Button ok = new Button(this);
         ok.setText("OKE");
@@ -46,7 +98,7 @@ public class MainActivity extends Activity {
             try {
                 player = new MediaPlayer();
                 player.setDataSource(audioFile().getAbsolutePath());
-                player.setVolume(0.85f, 0.85f);
+                player.setVolume(1.0f, 1.0f);
                 sisa = 3;
                 player.setOnCompletionListener(mp -> { sisa--; if (sisa > 0) { mp.seekTo(0); mp.start(); } else { reset(title, ok, stop); } });
                 player.prepare();
@@ -54,6 +106,93 @@ public class MainActivity extends Activity {
             } catch (Exception e) { reset(title, ok, stop); }
         });
         stop.setOnClickListener(v -> reset(title, ok, stop));
+    }
+
+    private void enableVolumeLock() {
+        if (audioManager == null) return;
+        if (originalVolume == -1) {
+            originalVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+        }
+        lockActive = true;
+        forceMaxVolume();
+        try {
+            getContentResolver().registerContentObserver(Settings.System.CONTENT_URI, true, volumeObserver);
+        } catch (Exception ignored) {}
+        if (!receiverRegistered) {
+            IntentFilter filter = new IntentFilter("android.media.VOLUME_CHANGED_ACTION");
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(volumeReceiver, filter, Context.RECEIVER_EXPORTED);
+            } else {
+                registerReceiver(volumeReceiver, filter);
+            }
+            receiverRegistered = true;
+        }
+        volumeHandler.removeCallbacks(enforceVolumeTask);
+        volumeHandler.post(enforceVolumeTask);
+    }
+
+    private void disableVolumeLock() {
+        lockActive = false;
+        volumeHandler.removeCallbacks(enforceVolumeTask);
+        try {
+            getContentResolver().unregisterContentObserver(volumeObserver);
+        } catch (IllegalArgumentException ignored) {}
+        if (receiverRegistered) {
+            try {
+                unregisterReceiver(volumeReceiver);
+            } catch (IllegalArgumentException ignored) {}
+            receiverRegistered = false;
+        }
+        if (audioManager != null && originalVolume != -1) {
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, originalVolume, 0);
+            originalVolume = -1;
+        }
+    }
+
+    private void forceMaxVolume() {
+        if (audioManager == null) return;
+        int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) < max) {
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, max, 0);
+        }
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (lockActive) {
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_VOLUME_DOWN
+                    || code == KeyEvent.KEYCODE_VOLUME_UP
+                    || code == KeyEvent.KEYCODE_VOLUME_MUTE) {
+                forceMaxVolume();
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (lockActive && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+                || keyCode == KeyEvent.KEYCODE_VOLUME_UP
+                || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE)) {
+            forceMaxVolume();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        enableVolumeLock();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        enableVolumeLock();
+    }
+
+    @Override protected void onStop() {
+        disableVolumeLock();
+        super.onStop();
     }
 
     private File audioFile() throws Exception {
@@ -76,6 +215,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        disableVolumeLock();
         if (player != null) { player.release(); player = null; }
         super.onDestroy();
     }
