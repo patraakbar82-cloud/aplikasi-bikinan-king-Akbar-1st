@@ -17,6 +17,7 @@ import android.provider.Settings;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -103,6 +104,12 @@ public class MainActivity extends Activity {
                 player.setVolume(1.0f, 1.0f);
                 sisa = 3;
                 isPlayingAudio = true;
+                enterImmersiveMode();
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                        startLockTask();
+                    }
+                } catch (Exception ignored) {}
                 player.setOnCompletionListener(mp -> {
                     sisa--;
                     if (sisa > 0) {
@@ -119,6 +126,21 @@ public class MainActivity extends Activity {
             }
         });
         stop.setOnClickListener(v -> reset(title, ok, stop, false));
+    }
+
+    private void enterImmersiveMode() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+        );
+    }
+
+    private void exitImmersiveMode() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
     }
 
     private void enableVolumeLock() {
@@ -170,6 +192,13 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && isPlayingAudio) {
+            enterImmersiveMode();
+        }
+    }
+
     @Override public void onBackPressed() {
         if (isPlayingAudio) {
             Toast.makeText(this, "Tunggu sampai selesai dulu!", Toast.LENGTH_SHORT).show();
@@ -215,6 +244,9 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         enableVolumeLock();
+        if (isPlayingAudio) {
+            enterImmersiveMode();
+        }
     }
 
     @Override protected void onStop() {
@@ -236,6 +268,12 @@ public class MainActivity extends Activity {
 
     private void reset(TextView title, Button ok, Button stop, boolean finished) {
         isPlayingAudio = false;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                stopLockTask();
+            }
+        } catch (Exception ignored) {}
+        exitImmersiveMode();
         if (player != null) { player.stop(); player.release(); player = null; }
         if (finished) {
             title.setText("cowok jelek kek gua cuma bisa ngoding \uD83D\uDE2D");
@@ -248,6 +286,11 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         isPlayingAudio = false;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                stopLockTask();
+            }
+        } catch (Exception ignored) {}
         disableVolumeLock();
         if (player != null) { player.release(); player = null; }
         super.onDestroy();
